@@ -87,31 +87,31 @@ function fakeClaude(seed) {
         if (tool === "delete_event") { const i = events.findIndex((x) => x.id === input.eventId); if (i < 0) throw { code: "tool_error" }; events.splice(i, 1); return { payload: {} }; }
       }
       if (server === "host:claude_browser") {
-        if (tool === "preview_start") return { payload: { tabId: "t1" } };
-        if (tool === "get_page_text") return { payload: { text: window.__gradeText } };
+        if (tool === "preview_start") { window.__gradeUrl = input.url; return { payload: { tabId: "t1" } }; }
+        if (tool === "get_page_text") { const id = (/course\/(\d+)\//.exec(window.__gradeUrl) || [])[1]; return { payload: { text: window.__gradePages[id] || "Grades\nNo grades yet" } }; }
       }
       throw { code: "server_not_connected" };
     },
   };
   // A Schoology-like grades page, and what Claude would copy out of it.
-  window.__gradeText = [
-    "Mathematics 9 - MTH1W: Section 2", "Term 1 88.5%", "Tests (50%) 86%", "Quiz 1 Due 11/14/26 18 / 20", "Unit 3 test Due 12/01/26 43 / 50",
-    "Homework (20%) 95%", "Worksheet 4.2 Due 11/20/26 Missing", "Assignments (30%) 90%", "Lab report 27 / 30",
-    "Science 9 - SNC1W", "Term 1", "Tests (60%) 78%", "Unit 1 test 39 / 50", "Labs (40%) 85%", "Lab 2 17 / 20",
-    "English 9 - ENL1W", "Term 1 72.4%", "Essays (100%) 72.4%", "Personal essay 36 / 50 Nice voice, watch run-ons.",
-  ].join("\n");
+  window.__gradePages = {
+    "8531363252": ["Mathematics 9 - MTH1W: Section 2", "Course Grade: 88.5%", "Term 1 88.5%", "Tests (50%) 86%", "Quiz 1 Due 11/14/26 18 / 20", "Unit 3 test Due 12/01/26 43 / 50",
+      "Homework (20%) 95%", "Worksheet 4.2 Due 11/20/26 Missing", "Assignments (30%) 90%", "Lab report 27 / 30"].join("\n"),
+    "8531363410": ["Science 9 - SNC1W", "Term 1", "Tests (60%) 78%", "Unit 1 test 39 / 50", "Labs (40%) 85%", "Lab 2 17 / 20"].join("\n"),
+    "8531310610": ["English 9 - ENL1W", "Course Grade: 72.4%", "Term 1 72.4%", "Essays (100%) 72.4%", "Personal essay 36 / 50 Nice voice, watch run-ons."].join("\n"),
+  };
   window.__gradeJson = { courses: [
-    { name: "Mathematics 9 - MTH1W: Section 2", code: "MTH1W", grade: null, letter: "", periods: [{ name: "Term 1", grade: 88.5, letter: "",
+    { short: "Math", name: "Mathematics 9 - MTH1W: Section 2", code: "MTH1W", grade: null, letter: "", periods: [{ name: "Term 1", grade: 88.5, letter: "",
       categories: [{ name: "Tests", weight: 50, grade: 86 }, { name: "Homework", weight: 20, grade: 95 }, { name: "Assignments", weight: 30, grade: 90 }],
       assignments: [{ title: "Quiz 1", category: "Tests", score: 18, outOf: 20, due: "2026-11-14", status: "graded", comment: "" },
         { title: "Unit 3 test", category: "Tests", score: 43, outOf: 50, due: "2026-12-01", status: "graded", comment: "" },
         { title: "Worksheet 4.2", category: "Homework", score: null, outOf: null, due: "2026-11-20", status: "missing", comment: "" },
         { title: "Lab report", category: "Assignments", score: 27, outOf: 30, due: "", status: "graded", comment: "" }] }] },
-    { name: "Science 9 - SNC1W", code: "SNC1W", grade: 99.9, letter: "", periods: [{ name: "Term 1", grade: null, letter: "",
+    { short: "Science", name: "Science 9 - SNC1W", code: "SNC1W", grade: 99.9, letter: "", periods: [{ name: "Term 1", grade: null, letter: "",
       categories: [{ name: "Tests", weight: 60, grade: 78 }, { name: "Labs", weight: 40, grade: 85 }],
       assignments: [{ title: "Unit 1 test", category: "Tests", score: 39, outOf: 50, due: "", status: "graded", comment: "" },
         { title: "Lab 2", category: "Labs", score: 17, outOf: 20, due: "", status: "graded", comment: "" }] }] },
-    { name: "English 9 - ENL1W", code: "ENL1W", grade: null, letter: "", periods: [{ name: "Term 1", grade: 72.4, letter: "",
+    { short: "English", name: "English 9 - ENL1W", code: "ENL1W", grade: null, letter: "", periods: [{ name: "Term 1", grade: 72.4, letter: "",
       categories: [{ name: "Essays", weight: 100, grade: 72.4 }],
       assignments: [{ title: "Personal essay", category: "Essays", score: 36, outOf: 50, due: "", status: "graded", comment: "Nice voice, watch run-ons." }] }] },
   ] };
@@ -119,7 +119,7 @@ function fakeClaude(seed) {
   sample.json = async (prompt) => {
     window.__calls.push({ server: "sample", tool: "json", input: prompt.slice(0, 80) });
     if (/briefing/.test(prompt)) return { headline: "Bio test prep starts today", body: "You have study sessions lined up. Start with the lab write-up.", focus: ["Lab write-up", "Learn: Cells"] };
-    if (/Schoology grades page/.test(prompt)) return JSON.parse(JSON.stringify(window.__gradeJson));
+    if (/Schoology grades page/.test(prompt)) { const m = /grades page of one class, "([^"]+)"/.exec(prompt); const c = window.__gradeJson.courses.find((x) => x.short === (m && m[1])); return { courses: c ? [JSON.parse(JSON.stringify(c))] : [] }; }
     if (/weekly report/.test(prompt)) return { summary: "A steady week.", priorities: ["Bio unit test", "History poster", "Lab write-up"], advice: "Keep sessions short." };
     return [];
   };
@@ -268,15 +268,15 @@ function fakeClaude(seed) {
   });
   await check("grades: copies Schoology, best class first, average on top", async () => {
     await page.click('#nav button[data-tab="grades"]');
-    await page.waitForFunction(() => window.__docs.has("meta/gradebook"), null, { timeout: 15000 });
+    await page.waitForFunction(() => window.__docs.has("meta/gradebook"), null, { timeout: 60000 });
     await page.waitForTimeout(600);
     const names = await page.$$eval(".gcls .gcls-name h3", (h) => h.map((x) => x.textContent));
-    assert.deepEqual(names.slice(0, 3), ["Mathematics 9 - MTH1W: Section 2", "Science 9 - SNC1W", "English 9 - ENL1W"]);
+    assert.deepEqual(names.slice(0, 3), ["Math", "Science", "English"]);
     // 88.5, 80.8 (calculated), 72.4 => 80.6
     assert.equal((await page.textContent(".gb-big")).trim(), "80.6%");
   });
   await check("grades: a number that isn't on the page is dropped, never shown", async () => {
-    const sci = await page.evaluate(() => window.__docs.get("gradebook/science-9-snc1w"));
+    const sci = await page.evaluate(() => window.__docs.get("gradebook/science"));
     assert.equal(sci.gradeSource, "calculated");
     assert.equal(sci.grade, 80.8);
     assert.ok(!/99\.9/.test(await page.textContent("#paneGrades")));
@@ -291,16 +291,16 @@ function fakeClaude(seed) {
   await page.screenshot({ path: path.join(OUT, "grades-light.png"), fullPage: true });
   await check("grades: a second read shows what changed and keeps classes it missed", async () => {
     await page.evaluate(() => {
-      window.__gradeText = window.__gradeText.replace("43 / 50", "47 / 50").replace("Term 1 88.5%", "Term 1 90.1%").split("English 9")[0];
+      const g = window.__gradePages; g["8531363252"] = g["8531363252"].replace("43 / 50", "47 / 50").replace(/88\.5%/g, "90.1%"); delete g["8531310610"];
       const j = window.__gradeJson; j.courses = j.courses.slice(0, 2);
       j.courses[0].periods[0].grade = 90.1; j.courses[0].periods[0].assignments[1].score = 47;
     });
     await page.click("#gbRefresh");
-    await page.waitForFunction(() => (window.__docs.get("meta/gradebook").changes || []).length > 0, null, { timeout: 15000 });
+    await page.waitForFunction(() => window.__docs.get("meta/gradebook").first === false, null, { timeout: 60000 });
     await page.waitForTimeout(500);
     const chips = await page.textContent(".gb-chips");
     assert.ok(/88\.5% → 90\.1%/.test(chips) && /Unit 3 test 43\/50 → 47\/50/.test(chips), chips);
-    assert.ok(await page.evaluate(() => window.__docs.has("gradebook/english-9-enl1w")));
+    assert.ok(await page.evaluate(() => window.__docs.has("gradebook/english")));
     assert.ok(/▲ 0\.5 since/.test(await page.textContent(".gb-sub")), await page.textContent(".gb-sub"));
     assert.ok(/not in the last read/.test(await page.locator(".gcls", { hasText: "ENL1W" }).textContent()));
   });
